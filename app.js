@@ -22,7 +22,7 @@
       "detailsButton", "detailsDrawer", "drawerContent", "closeDetails", "drawerScrim", "toast",
       "allCount", "userCount", "assistantCount", "toolCount", "outOfBandCount", "sidebar", "openSidebar", "closeSidebar",
       "sessionView", "controlsWrap", "timelineNav", "previousDay", "nextDay", "dateSelect",
-      "dayScrubber", "datePosition", "latestDay",
+      "dayScrubber", "datePosition", "latestDay", "copyView", "copyViewLabel",
     ].map((id) => [id, document.getElementById(id)])
   );
 
@@ -398,18 +398,16 @@
     return [message.role, message.content, message.reasoning, message.reasoning_content, message.tool_name, calls].filter(Boolean).join(" ").toLowerCase();
   }
 
-  function renderTimeline() {
+  function currentTimelineView() {
     const session = activeSession();
-    if (!session) return;
+    if (!session) return null;
     const messages = session.messages || [];
     const displayMessages = window.HermesOutOfBand.interleaveOutOfBandEvents(messages);
     const outputs = new Map(messages.filter((message) => message.role === "tool" && message.tool_call_id).map((message) => [String(message.tool_call_id), message]));
     const pairedOutputIds = new Set(outputs.keys());
     const query = state.query.trim().toLowerCase();
-    let turn = 0;
-    els.timeline.replaceChildren();
+    const entries = [];
 
-    const visibleEntries = [];
     displayMessages.forEach((message, index) => {
       const calls = getCalls(message);
       if (message.role === "tool" && pairedOutputIds.has(String(message.tool_call_id))) return;
@@ -419,10 +417,18 @@
         (state.filters.has("tools") && (message.role === "tool" || calls.length > 0)) ||
         (state.filters.has("out_of_band") && message.role === "out_of_band");
       const queryMatch = !query || searchableText(message, outputs).includes(query);
-      if (!filterMatch || !queryMatch) return;
-
-      visibleEntries.push({ message, index, day: messageDay(message.timestamp) });
+      if (filterMatch && queryMatch) entries.push({ message, index, day: messageDay(message.timestamp) });
     });
+
+    return { session, messages, outputs, pairedOutputIds, query, entries };
+  }
+
+  function renderTimeline() {
+    const view = currentTimelineView();
+    if (!view) return;
+    const { session, messages, outputs, pairedOutputIds, query, entries: visibleEntries } = view;
+    let turn = 0;
+    els.timeline.replaceChildren();
 
     const daysByKey = new Map();
     visibleEntries.forEach(({ day }) => {
@@ -464,6 +470,7 @@
 
     const visible = visibleEntries.length;
     renderTimelineNavigator([...daysByKey.values()]);
+    els.copyView.disabled = visible === 0;
 
     els.emptyResults.classList.toggle("is-hidden", visible > 0);
     const hiddenPaired = messages.filter((message) => message.role === "tool" && pairedOutputIds.has(String(message.tool_call_id))).length;
@@ -473,6 +480,101 @@
     els.resultsSummary.textContent = query || !allFiltersSelected()
       ? `${visible} matching event${visible === 1 ? "" : "s"}`
       : `${visible} timeline events · ${hiddenPaired} tool outputs paired with their calls${untangleSummary}`;
+  }
+
+  function filterDescription() {
+    if (allFiltersSelected()) return "All events";
+    const labels = {
+      user: "User",
+      assistant: "Assistant",
+      tools: "Tools",
+      out_of_band: "Out of band",
+    };
+    return ROLE_FILTERS.filter((filter) => state.filters.has(filter)).map((filter) => labels[filter]).join(" + ");
+  }
+
+  function plaintextMessage(message, index, outputs) {
+    const timestamp = toDate(message.timestamp)?.toISOString() || "Unknown time";
+    const role = message.role === "out_of_band"
+      ? "OUT-OF-BAND USER"
+      : message.role === "tool"
+        ? `TOOL OUTPUT${message.tool_name ? `: ${message.tool_name}` : ""}`
+        : String(message.role || "event").toUpperCase();
+    const sections = [`[${timestamp}] ${role} (#${message.id ?? index + 1})`];
+    const content = String(message.content || "").trim();
+    if (content) sections.push(content);
+
+    const reasoning = String(message.reasoning_content || (typeof message.reasoning === "string" ? message.reasoning : "")).trim();
+    if (reasoning) sections.push(`Reasoning:\n${reasoning}`);
+
+    getCalls(message).forEach((call) => {
+      const info = callInfo(call);
+      const output = outputs.get(String(info.id));
+      const callSections = [`Tool call: ${info.name}${info.id ? ` (${info.id})` : ""}`, `Arguments:\n${safeJson(info.args)}`];
+      if (output) callSections.push(`Output:\n${String(output.content || "(empty output)").trim()}`);
+      else callSections.push("Output: (no correlated output found)");
+      sections.push(callSections.join("\n"));
+    });
+
+    if (sections.length === 1) sections.push("(empty event)");
+    return sections.join("\n\n");
+  }
+
+  function plaintextForCurrentView(view) {
+    const { session, entries, outputs } = view;
+    const times = sessionTimes(session);
+    const start = times.start !== null ? new Date(times.start).toISOString() : "Unknown";
+    const end = times.end !== null ? new Date(times.end).toISOString() : "Unknown";
+    const header = [
+      "HERMES LENS — FILTERED SESSION TRANSCRIPT",
+      `Session: ${session.title || session.display_name || session.id}`,
+      `Session ID: ${session.id}`,
+      `Source: ${session.source || session.platform || "Hermes"}`,
+      `Session range: ${start} to ${end}`,
+      `Included: ${filterDescription()}`,
+      ...(state.query.trim() ? [`Search: ${state.query.trim()}`] : []),
+      `Matching events: ${entries.length}`,
+      "Times below use ISO 8601.",
+      "",
+      "---",
+      "",
+    ];
+    return header.concat(entries.map(({ message, index }) => plaintextMessage(message, index, outputs)).join("\n\n---\n\n")).join("\n");
+  }
+
+  function fallbackCopyText(text) {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    document.body.append(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    if (!copied) throw new Error("Clipboard access was denied.");
+  }
+
+  async function copyCurrentView() {
+    const view = currentTimelineView();
+    if (!view?.entries.length) { showToast("There are no matching events to copy.", true); return; }
+    const text = plaintextForCurrentView(view);
+    try {
+      if (navigator.clipboard?.writeText) {
+        try { await navigator.clipboard.writeText(text); }
+        catch { fallbackCopyText(text); }
+      } else {
+        fallbackCopyText(text);
+      }
+      els.copyView.classList.add("is-copied");
+      els.copyViewLabel.textContent = "Copied";
+      showToast(`${view.entries.length} filtered event${view.entries.length === 1 ? "" : "s"} copied as plaintext.`);
+      window.setTimeout(() => {
+        els.copyView.classList.remove("is-copied");
+        els.copyViewLabel.textContent = "Copy view";
+      }, 1800);
+    } catch (error) {
+      showToast(`Could not copy: ${error.message}`, true);
+    }
   }
 
   function renderTimelineNavigator(days) {
@@ -857,6 +959,7 @@
   els.previousDay.addEventListener("click", () => jumpToDay(state.activeDayIndex - 1));
   els.nextDay.addEventListener("click", () => jumpToDay(state.activeDayIndex + 1));
   els.latestDay.addEventListener("click", () => jumpToDay(state.timelineDays.length - 1));
+  els.copyView.addEventListener("click", copyCurrentView);
   els.dateSelect.addEventListener("change", (event) => jumpToDay(Number(event.target.value)));
   els.dayScrubber.addEventListener("input", (event) => jumpToDay(Number(event.target.value), "auto"));
   els.sessionView.addEventListener("scroll", scheduleDateNavigatorUpdate, { passive: true });

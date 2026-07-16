@@ -222,11 +222,15 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .timeline-nav { max-width: 1000px; margin: 9px auto 0; padding-top: 9px; border-top: 1px solid rgba(222,219,210,.72); display: flex; align-items: center; gap: 7px; }
 .timeline-nav[hidden] { display: none; }
 .timeline-nav-title { margin-right: 2px; color: var(--ink-faint); font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.day-nav-button, .latest-day-button { height: 29px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink-soft); cursor: pointer; font-size: 11px; font-weight: 700; }
+.day-nav-button, .latest-day-button, .copy-view-button { height: 29px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink-soft); cursor: pointer; font-size: 11px; font-weight: 700; }
 .day-nav-button { width: 31px; padding: 0; }
 .latest-day-button { padding: 0 10px; color: var(--green); }
+.copy-view-button { padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; border-color: var(--green); background: var(--green); color: white; white-space: nowrap; }
+.copy-view-button svg { width: 12px; height: 12px; }
+.copy-view-button:hover:not(:disabled) { border-color: var(--green-dark); background: var(--green-dark); }
+.copy-view-button.is-copied { border-color: #397d59; background: #397d59; }
 .day-nav-button:hover:not(:disabled), .latest-day-button:hover:not(:disabled) { border-color: #aebeb5; background: var(--green-wash); color: var(--green); }
-.day-nav-button:disabled, .latest-day-button:disabled { cursor: default; opacity: .38; }
+.day-nav-button:disabled, .latest-day-button:disabled, .copy-view-button:disabled { cursor: default; opacity: .38; }
 .date-jump { position: relative; min-width: 210px; max-width: 310px; flex: 0 1 310px; }
 .date-jump select { width: 100%; height: 29px; padding: 0 7px; border: 1px solid var(--line); border-radius: 7px; outline: 0; background: white; color: var(--ink); cursor: pointer; font-size: 10px; font-weight: 650; }
 .date-jump select:focus { border-color: #8cab9d; box-shadow: 0 0 0 3px rgba(31,102,80,.08); }
@@ -389,6 +393,7 @@ mark { background: #f7dc82; color: inherit; border-radius: 2px; padding: 0 1px; 
   .day-scrubber { order: 2; min-width: 120px; flex: 1 1 140px; }
   .date-position { order: 2; }
   .latest-day-button { order: 2; }
+  .copy-view-button { order: 2; }
   .timeline-shell { padding: 15px 17px 55px; }
   .message { grid-template-columns: 27px minmax(0, 1fr); gap: 8px; }
   .message-avatar { width: 27px; height: 27px; border-radius: 8px; }
