@@ -40,10 +40,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 button { color: inherit; }
 svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .is-hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .topbar {
   height: 68px;
@@ -218,9 +219,32 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .filter-chip-oob:not(.is-active) { color: var(--oob); }
 .filter-chip-oob.is-active { background: var(--oob); }
 
+.timeline-nav { max-width: 1000px; margin: 9px auto 0; padding-top: 9px; border-top: 1px solid rgba(222,219,210,.72); display: flex; align-items: center; gap: 7px; }
+.timeline-nav[hidden] { display: none; }
+.timeline-nav-title { margin-right: 2px; color: var(--ink-faint); font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.day-nav-button, .latest-day-button { height: 29px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink-soft); cursor: pointer; font-size: 11px; font-weight: 700; }
+.day-nav-button { width: 31px; padding: 0; }
+.latest-day-button { padding: 0 10px; color: var(--green); }
+.day-nav-button:hover:not(:disabled), .latest-day-button:hover:not(:disabled) { border-color: #aebeb5; background: var(--green-wash); color: var(--green); }
+.day-nav-button:disabled, .latest-day-button:disabled { cursor: default; opacity: .38; }
+.date-jump { position: relative; min-width: 210px; max-width: 310px; flex: 0 1 310px; }
+.date-jump select { width: 100%; height: 29px; padding: 0 7px; border: 1px solid var(--line); border-radius: 7px; outline: 0; background: white; color: var(--ink); cursor: pointer; font-size: 10px; font-weight: 650; }
+.date-jump select:focus { border-color: #8cab9d; box-shadow: 0 0 0 3px rgba(31,102,80,.08); }
+.day-scrubber { min-width: 90px; flex: 1; display: flex; align-items: center; }
+.day-scrubber input { width: 100%; height: 20px; accent-color: var(--green); cursor: ew-resize; }
+.day-scrubber input:disabled { opacity: .35; cursor: default; }
+.date-position { min-width: 48px; color: var(--ink-faint); text-align: center; white-space: nowrap; font: 9px var(--mono); }
+
 .timeline-shell { max-width: 1000px; margin: 0 auto; padding: 22px clamp(26px, 4vw, 58px) 70px; }
 .results-summary { min-height: 18px; color: var(--ink-faint); font-size: 10px; font-family: var(--mono); margin-bottom: 8px; }
 .timeline { position: relative; }
+.day-divider { margin: 24px 0 6px; display: flex; align-items: center; gap: 9px; scroll-margin-top: 130px; }
+.day-divider:first-child { margin-top: 8px; }
+.day-divider::before, .day-divider::after { content: ""; height: 1px; background: #dfe4df; }
+.day-divider::before { width: 18px; }
+.day-divider::after { flex: 1; }
+.day-divider-date { color: var(--green); font-family: var(--serif); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.day-divider-count { padding: 2px 6px; border-radius: 10px; background: var(--green-wash); color: var(--green); white-space: nowrap; font: 8px var(--mono); }
 .turn-divider { margin: 27px 0 14px; display: flex; align-items: center; gap: 11px; color: var(--ink-faint); font-size: 9px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
 .turn-divider::after { content: ""; height: 1px; flex: 1; background: var(--line-soft); }
 .turn-divider-oob { color: var(--oob); }
@@ -359,6 +383,12 @@ mark { background: #f7dc82; color: inherit; border-radius: 2px; padding: 0 1px; 
   .controls-wrap { padding: 10px 17px; }
   .controls { display: block; }
   .filter-group { margin-top: 8px; overflow-x: auto; }
+  .timeline-nav { flex-wrap: wrap; }
+  .timeline-nav-title { width: 100%; }
+  .date-jump { min-width: 170px; max-width: none; flex: 1; }
+  .day-scrubber { order: 2; min-width: 120px; flex: 1 1 140px; }
+  .date-position { order: 2; }
+  .latest-day-button { order: 2; }
   .timeline-shell { padding: 15px 17px 55px; }
   .message { grid-template-columns: 27px minmax(0, 1fr); gap: 8px; }
   .message-avatar { width: 27px; height: 27px; border-radius: 8px; }

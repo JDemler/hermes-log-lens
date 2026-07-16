@@ -9,6 +9,9 @@
     filters: new Set(ROLE_FILTERS),
     query: "",
     fileNames: new Map(),
+    timelineDays: [],
+    activeDayIndex: 0,
+    scrollFrame: null,
   };
 
   const els = Object.fromEntries(
@@ -18,6 +21,8 @@
       "searchInput", "filterGroup", "timeline", "resultsSummary", "emptyResults", "clearFilters",
       "detailsButton", "detailsDrawer", "drawerContent", "closeDetails", "drawerScrim", "toast",
       "allCount", "userCount", "assistantCount", "toolCount", "outOfBandCount", "sidebar", "openSidebar", "closeSidebar",
+      "sessionView", "controlsWrap", "timelineNav", "previousDay", "nextDay", "dateSelect",
+      "dayScrubber", "datePosition", "latestDay",
     ].map((id) => [id, document.getElementById(id)])
   );
 
@@ -32,6 +37,12 @@
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+  });
+  const dayFormatter = new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
   });
 
   function toDate(value) {
@@ -50,6 +61,17 @@
   function formatMessageDate(value) {
     const date = toDate(value);
     return date ? messageDateFormatter.format(date) : "Unknown time";
+  }
+
+  function messageDay(value) {
+    const date = toDate(value);
+    if (!date) return { key: "unknown", label: "Unknown date" };
+    const key = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+    return { key, label: dayFormatter.format(date) };
   }
 
   function formatDuration(seconds) {
@@ -384,10 +406,10 @@
     const outputs = new Map(messages.filter((message) => message.role === "tool" && message.tool_call_id).map((message) => [String(message.tool_call_id), message]));
     const pairedOutputIds = new Set(outputs.keys());
     const query = state.query.trim().toLowerCase();
-    let visible = 0;
     let turn = 0;
     els.timeline.replaceChildren();
 
+    const visibleEntries = [];
     displayMessages.forEach((message, index) => {
       const calls = getCalls(message);
       if (message.role === "tool" && pairedOutputIds.has(String(message.tool_call_id))) return;
@@ -399,14 +421,49 @@
       const queryMatch = !query || searchableText(message, outputs).includes(query);
       if (!filterMatch || !queryMatch) return;
 
+      visibleEntries.push({ message, index, day: messageDay(message.timestamp) });
+    });
+
+    const daysByKey = new Map();
+    visibleEntries.forEach(({ day }) => {
+      if (!daysByKey.has(day.key)) {
+        daysByKey.set(day.key, {
+          ...day,
+          count: 0,
+          anchorId: `timeline-day-${day.key}`,
+          index: daysByKey.size,
+        });
+      }
+      daysByKey.get(day.key).count += 1;
+    });
+
+    let previousDayKey = null;
+    const daySegmentCounts = new Map();
+    visibleEntries.forEach(({ message, index, day }) => {
+      const dayInfo = daysByKey.get(day.key);
+      if (day.key !== previousDayKey) {
+        const segment = daySegmentCounts.get(day.key) || 0;
+        daySegmentCounts.set(day.key, segment + 1);
+        const divider = node("div", "day-divider", [
+          node("span", "day-divider-date", day.label),
+          node("span", "day-divider-count", `${dayInfo.count} event${dayInfo.count === 1 ? "" : "s"}`),
+        ]);
+        divider.dataset.dayIndex = String(dayInfo.index);
+        divider.id = segment === 0 ? dayInfo.anchorId : `${dayInfo.anchorId}-segment-${segment + 1}`;
+        els.timeline.append(divider);
+        previousDayKey = day.key;
+      }
+
       if (message.role === "user" || message.role === "out_of_band") {
         turn += 1;
         const label = message.role === "out_of_band" ? `Turn ${turn} · out of band` : `Turn ${turn}`;
         els.timeline.append(node("div", `turn-divider${message.role === "out_of_band" ? " turn-divider-oob" : ""}`, label));
       }
       els.timeline.append(renderMessage(message, index, outputs, query));
-      visible += 1;
     });
+
+    const visible = visibleEntries.length;
+    renderTimelineNavigator([...daysByKey.values()]);
 
     els.emptyResults.classList.toggle("is-hidden", visible > 0);
     const hiddenPaired = messages.filter((message) => message.role === "tool" && pairedOutputIds.has(String(message.tool_call_id))).length;
@@ -416,6 +473,68 @@
     els.resultsSummary.textContent = query || !allFiltersSelected()
       ? `${visible} matching event${visible === 1 ? "" : "s"}`
       : `${visible} timeline events · ${hiddenPaired} tool outputs paired with their calls${untangleSummary}`;
+  }
+
+  function renderTimelineNavigator(days) {
+    state.timelineDays = days;
+    state.activeDayIndex = Math.min(state.activeDayIndex, Math.max(0, days.length - 1));
+    els.timelineNav.hidden = days.length === 0;
+    els.dateSelect.replaceChildren();
+
+    days.forEach((day, index) => {
+      const option = node("option", "", `${day.label} — ${day.count} event${day.count === 1 ? "" : "s"}`);
+      option.value = String(index);
+      els.dateSelect.append(option);
+    });
+
+    els.dayScrubber.min = "0";
+    els.dayScrubber.max = String(Math.max(0, days.length - 1));
+    els.dayScrubber.disabled = days.length < 2;
+    window.requestAnimationFrame(updateDateNavigatorFromScroll);
+  }
+
+  function setActiveDay(index) {
+    if (!state.timelineDays.length) return;
+    const safeIndex = Math.max(0, Math.min(index, state.timelineDays.length - 1));
+    const day = state.timelineDays[safeIndex];
+    state.activeDayIndex = safeIndex;
+    els.dateSelect.value = String(safeIndex);
+    els.dayScrubber.value = String(safeIndex);
+    els.datePosition.textContent = `${safeIndex + 1} of ${state.timelineDays.length}`;
+    els.previousDay.disabled = safeIndex === 0;
+    els.nextDay.disabled = safeIndex === state.timelineDays.length - 1;
+    els.latestDay.disabled = safeIndex === state.timelineDays.length - 1;
+    els.timelineNav.setAttribute("aria-label", `Timeline navigation. ${day.label}, ${day.count} event${day.count === 1 ? "" : "s"}.`);
+  }
+
+  function jumpToDay(index, behavior = "smooth") {
+    const day = state.timelineDays[index];
+    const target = day ? document.getElementById(day.anchorId) : null;
+    if (!target) return;
+    setActiveDay(index);
+    const scrollerRect = els.sessionView.getBoundingClientRect();
+    const targetTop = els.sessionView.scrollTop + target.getBoundingClientRect().top - scrollerRect.top - els.controlsWrap.offsetHeight - 12;
+    els.sessionView.scrollTo({ top: Math.max(0, targetTop), behavior });
+  }
+
+  function updateDateNavigatorFromScroll() {
+    state.scrollFrame = null;
+    if (!state.timelineDays.length || els.timelineNav.hidden) return;
+    const threshold = els.controlsWrap.getBoundingClientRect().bottom + 18;
+    const markers = els.timeline.querySelectorAll("[data-day-index]");
+    let activeIndex = 0;
+    markers.forEach((marker) => {
+      if (marker.getBoundingClientRect().top <= threshold) activeIndex = Number(marker.dataset.dayIndex);
+    });
+    if (Math.ceil(els.sessionView.scrollTop + els.sessionView.clientHeight) >= els.sessionView.scrollHeight - 2) {
+      activeIndex = state.timelineDays.length - 1;
+    }
+    setActiveDay(activeIndex);
+  }
+
+  function scheduleDateNavigatorUpdate() {
+    if (state.scrollFrame !== null) return;
+    state.scrollFrame = window.requestAnimationFrame(updateDateNavigatorFromScroll);
   }
 
   function renderMessage(message, index, outputs, query) {
@@ -735,6 +854,13 @@
   els.filterGroup.addEventListener("click", (event) => { const button = event.target.closest("[data-filter]"); if (!button) return; toggleFilter(button.dataset.filter); updateFilterButtons(); renderTimeline(); });
   els.searchInput.addEventListener("input", (event) => { state.query = event.target.value; renderTimeline(); });
   els.clearFilters.addEventListener("click", () => { selectAllFilters(); state.query = ""; els.searchInput.value = ""; updateFilterButtons(); renderTimeline(); });
+  els.previousDay.addEventListener("click", () => jumpToDay(state.activeDayIndex - 1));
+  els.nextDay.addEventListener("click", () => jumpToDay(state.activeDayIndex + 1));
+  els.latestDay.addEventListener("click", () => jumpToDay(state.timelineDays.length - 1));
+  els.dateSelect.addEventListener("change", (event) => jumpToDay(Number(event.target.value)));
+  els.dayScrubber.addEventListener("input", (event) => jumpToDay(Number(event.target.value), "auto"));
+  els.sessionView.addEventListener("scroll", scheduleDateNavigatorUpdate, { passive: true });
+  window.addEventListener("resize", scheduleDateNavigatorUpdate);
   els.detailsButton.addEventListener("click", openDetails); els.closeDetails.addEventListener("click", closeDetails); els.drawerScrim.addEventListener("click", closeDetails);
   els.openSidebar.addEventListener("click", openSidebar); els.closeSidebar.addEventListener("click", closeSidebar);
   document.addEventListener("keydown", (event) => {

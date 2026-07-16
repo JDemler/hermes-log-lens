@@ -86,7 +86,7 @@
           </div>
         </aside>
 
-        <section class="session-view">
+        <section class="session-view" id="sessionView">
           <div class="session-header">
             <div class="title-row">
               <button class="icon-button menu-button" id="openSidebar" aria-label="Open session list" type="button">
@@ -104,7 +104,7 @@
             <div class="stats-grid" id="statsGrid"></div>
           </div>
 
-          <div class="controls-wrap">
+          <div class="controls-wrap" id="controlsWrap">
             <div class="controls">
               <label class="search-box" for="searchInput">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
@@ -118,6 +118,21 @@
                 <button type="button" class="filter-chip" data-filter="tools" aria-pressed="false">Tools <span id="toolCount"></span></button>
                 <button type="button" class="filter-chip filter-chip-oob" data-filter="out_of_band" aria-pressed="false">Out of band <span id="outOfBandCount"></span></button>
               </div>
+            </div>
+            <div class="timeline-nav" id="timelineNav" hidden>
+              <span class="timeline-nav-title">Browse</span>
+              <button class="day-nav-button" id="previousDay" type="button" aria-label="Previous day" title="Previous day">←</button>
+              <label class="date-jump" for="dateSelect">
+                <span class="sr-only">Jump to date</span>
+                <select id="dateSelect" aria-label="Jump to date"></select>
+              </label>
+              <button class="day-nav-button" id="nextDay" type="button" aria-label="Next day" title="Next day">→</button>
+              <label class="day-scrubber" for="dayScrubber">
+                <span class="sr-only">Scrub through session days</span>
+                <input id="dayScrubber" type="range" min="0" max="0" value="0" step="1" aria-label="Scrub through session days" />
+              </label>
+              <span class="date-position" id="datePosition" aria-live="polite"></span>
+              <button class="latest-day-button" id="latestDay" type="button">Latest</button>
             </div>
           </div>
 
