@@ -1,0 +1,7 @@
+# Session logs can contain prompts, user data, and tool output.
+*.jsonl
+*.ndjson
+
+# Local browser-verification artifacts.
+.playwright-cli/
+output/

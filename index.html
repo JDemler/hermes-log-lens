@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="A private, browser-only viewer for Hermes Agent session logs." />
+    <meta name="theme-color" content="#f4f1ea" />
+    <title>Hermes Lens — Session log viewer</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f6650'/%3E%3Cpath d='M8 11l8-5 8 5v10l-8 5-8-5zm4 2l4-2.5 4 2.5v6l-4 2.5-4-2.5z' fill='none' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Hermes Lens home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img">
+            <path d="M7 10.5 16 5l9 5.5v11L16 27l-9-5.5z" />
+            <path d="m11 13 5-3 5 3v6l-5 3-5-3z" />
+            <path d="M7 10.5 11 13m14-2.5L21 13M16 5v5m0 12v5" />
+          </svg>
+        </span>
+        <span>Hermes <strong>Lens</strong></span>
+      </a>
+      <div class="top-actions">
+        <span class="privacy-pill"><span class="status-dot"></span>Local only</span>
+        <button class="button button-secondary" id="openButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" /></svg>
+          Open logs
+        </button>
+      </div>
+    </header>
+
+    <main id="app">
+      <section class="welcome" id="welcomeView">
+        <div class="welcome-copy">
+          <p class="eyebrow">Session archaeology, minus the digging</p>
+          <h1>See what your agent<br /><em>actually did.</em></h1>
+          <p class="welcome-lede">
+            Turn dense Hermes exports into a clear conversation, with reasoning,
+            tool calls, outputs, token usage, and session metadata in context.
+          </p>
+          <div class="trust-row" aria-label="Product properties">
+            <span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>No upload</span>
+            <span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>No account</span>
+            <span><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>Works offline</span>
+          </div>
+        </div>
+
+        <div class="drop-card" id="dropZone">
+          <div class="drop-illustration" aria-hidden="true">
+            <div class="file-sheet file-sheet-back"></div>
+            <div class="file-sheet file-sheet-front">
+              <span></span><span></span><span></span>
+              <b>{ }</b>
+            </div>
+          </div>
+          <h2>Drop your session logs here</h2>
+          <p>JSON, JSONL, or NDJSON · multiple files welcome</p>
+          <button class="button button-primary" id="chooseButton" type="button">Choose files</button>
+          <small>Your files are parsed entirely inside this browser.</small>
+        </div>
+
+        <div class="format-note">
+          <span>Built for Hermes Agent</span>
+          <span class="line"></span>
+          <code>session.jsonl</code>
+        </div>
+      </section>
+
+      <section class="workspace is-hidden" id="workspaceView">
+        <aside class="sidebar" id="sidebar">
+          <div class="sidebar-heading">
+            <div>
+              <p class="eyebrow">Log library</p>
+              <h2>Sessions <span id="sessionCount">0</span></h2>
+            </div>
+            <button class="icon-button mobile-close" id="closeSidebar" aria-label="Close session list" type="button">×</button>
+          </div>
+          <div class="session-list" id="sessionList"></div>
+          <div class="sidebar-footer">
+            <button class="button button-secondary button-full" id="addFilesButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Add more logs
+            </button>
+            <p><span class="status-dot"></span>Everything stays in your browser</p>
+          </div>
+        </aside>
+
+        <section class="session-view">
+          <div class="session-header">
+            <div class="title-row">
+              <button class="icon-button menu-button" id="openSidebar" aria-label="Open session list" type="button">
+                <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+              </button>
+              <div class="session-title-block">
+                <div class="session-kicker" id="sessionKicker"></div>
+                <h1 id="sessionTitle">Session</h1>
+              </div>
+              <button class="button button-secondary details-button" id="detailsButton" type="button">
+                Session details
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+              </button>
+            </div>
+            <div class="stats-grid" id="statsGrid"></div>
+          </div>
+
+          <div class="controls-wrap">
+            <div class="controls">
+              <label class="search-box" for="searchInput">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
+                <input id="searchInput" type="search" placeholder="Search messages, reasoning, tools…" autocomplete="off" />
+                <kbd>/</kbd>
+              </label>
+              <div class="filter-group" id="filterGroup" aria-label="Filter events; multiple roles can be selected">
+                <button type="button" class="filter-chip is-active" data-filter="all" aria-pressed="true">All <span id="allCount"></span></button>
+                <button type="button" class="filter-chip" data-filter="user" aria-pressed="false">User <span id="userCount"></span></button>
+                <button type="button" class="filter-chip" data-filter="assistant" aria-pressed="false">Assistant <span id="assistantCount"></span></button>
+                <button type="button" class="filter-chip" data-filter="tools" aria-pressed="false">Tools <span id="toolCount"></span></button>
+                <button type="button" class="filter-chip filter-chip-oob" data-filter="out_of_band" aria-pressed="false">Out of band <span id="outOfBandCount"></span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="timeline-shell">
+            <div class="results-summary" id="resultsSummary"></div>
+            <div class="timeline" id="timeline"></div>
+            <div class="empty-results is-hidden" id="emptyResults">
+              <div>⌕</div>
+              <h3>No matching events</h3>
+              <p>Try another search or widen the active filter.</p>
+              <button type="button" class="text-button" id="clearFilters">Clear filters</button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="details-drawer" id="detailsDrawer" aria-hidden="true" inert>
+          <div class="drawer-header">
+            <div>
+              <p class="eyebrow">Under the hood</p>
+              <h2>Session details</h2>
+            </div>
+            <button class="icon-button" id="closeDetails" aria-label="Close details" type="button">×</button>
+          </div>
+          <div class="drawer-content" id="drawerContent"></div>
+        </aside>
+        <div class="drawer-scrim" id="drawerScrim"></div>
+      </section>
+    </main>
+
+    <input id="fileInput" type="file" accept=".json,.jsonl,.ndjson,application/json" multiple hidden />
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="untangle.js"></script>
+    <script src="oob.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
