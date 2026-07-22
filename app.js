@@ -12,6 +12,7 @@
     timelineDays: [],
     activeDayIndex: 0,
     scrollFrame: null,
+    selectedMessageKeys: new Set(),
   };
 
   const els = Object.fromEntries(
@@ -22,7 +23,7 @@
       "detailsButton", "detailsDrawer", "drawerContent", "closeDetails", "drawerScrim", "toast",
       "allCount", "userCount", "assistantCount", "toolCount", "outOfBandCount", "sidebar", "openSidebar", "closeSidebar",
       "sessionView", "controlsWrap", "timelineNav", "previousDay", "nextDay", "dateSelect",
-      "dayScrubber", "datePosition", "latestDay", "copyView", "copyViewLabel",
+      "dayScrubber", "datePosition", "latestDay", "copyView", "copyViewLabel", "clearSelection",
     ].map((id) => [id, document.getElementById(id)])
   );
 
@@ -219,6 +220,7 @@
 
     if (!added) { showToast(failures[0] || "No sessions found in these files.", true); return; }
     state.activeSessionId = state.sessions[state.sessions.length - added].id;
+    state.selectedMessageKeys.clear();
     selectAllFilters();
     state.query = "";
     els.searchInput.value = "";
@@ -321,6 +323,7 @@
       );
       button.addEventListener("click", () => {
         state.activeSessionId = session.id;
+        state.selectedMessageKeys.clear();
         state.query = ""; selectAllFilters(); els.searchInput.value = "";
         closeSidebar(); renderAll();
         document.querySelector(".session-view")?.scrollTo({ top: 0 });
@@ -398,6 +401,10 @@
     return [message.role, message.content, message.reasoning, message.reasoning_content, message.tool_name, calls].filter(Boolean).join(" ").toLowerCase();
   }
 
+  function messageSelectionKey(session, message, index) {
+    return `${session.id}\u0000${index}\u0000${message.role || "event"}\u0000${message.id ?? ""}`;
+  }
+
   function currentTimelineView() {
     const session = activeSession();
     if (!session) return null;
@@ -417,7 +424,14 @@
         (state.filters.has("tools") && (message.role === "tool" || calls.length > 0)) ||
         (state.filters.has("out_of_band") && message.role === "out_of_band");
       const queryMatch = !query || searchableText(message, outputs).includes(query);
-      if (filterMatch && queryMatch) entries.push({ message, index, day: messageDay(message.timestamp) });
+      if (filterMatch && queryMatch) {
+        entries.push({
+          message,
+          index,
+          day: messageDay(message.timestamp),
+          selectionKey: messageSelectionKey(session, message, index),
+        });
+      }
     });
 
     return { session, messages, outputs, pairedOutputIds, query, entries };
@@ -429,6 +443,11 @@
     const { session, messages, outputs, pairedOutputIds, query, entries: visibleEntries } = view;
     let turn = 0;
     els.timeline.replaceChildren();
+
+    const visibleSelectionKeys = new Set(visibleEntries.map((entry) => entry.selectionKey));
+    state.selectedMessageKeys.forEach((key) => {
+      if (!visibleSelectionKeys.has(key)) state.selectedMessageKeys.delete(key);
+    });
 
     const daysByKey = new Map();
     visibleEntries.forEach(({ day }) => {
@@ -445,7 +464,7 @@
 
     let previousDayKey = null;
     const daySegmentCounts = new Map();
-    visibleEntries.forEach(({ message, index, day }) => {
+    visibleEntries.forEach(({ message, index, day, selectionKey }) => {
       const dayInfo = daysByKey.get(day.key);
       if (day.key !== previousDayKey) {
         const segment = daySegmentCounts.get(day.key) || 0;
@@ -465,12 +484,13 @@
         const label = message.role === "out_of_band" ? `Turn ${turn} · out of band` : `Turn ${turn}`;
         els.timeline.append(node("div", `turn-divider${message.role === "out_of_band" ? " turn-divider-oob" : ""}`, label));
       }
-      els.timeline.append(renderMessage(message, index, outputs, query));
+      els.timeline.append(renderMessage(message, index, outputs, query, selectionKey));
     });
 
     const visible = visibleEntries.length;
     renderTimelineNavigator([...daysByKey.values()]);
     els.copyView.disabled = visible === 0;
+    updateSelectionControls();
 
     els.emptyResults.classList.toggle("is-hidden", visible > 0);
     const hiddenPaired = messages.filter((message) => message.role === "tool" && pairedOutputIds.has(String(message.tool_call_id))).length;
@@ -520,20 +540,20 @@
     return sections.join("\n\n");
   }
 
-  function plaintextForCurrentView(view) {
-    const { session, entries, outputs } = view;
+  function plaintextForCurrentView(view, entries = view.entries, selected = false) {
+    const { session, outputs } = view;
     const times = sessionTimes(session);
     const start = times.start !== null ? new Date(times.start).toISOString() : "Unknown";
     const end = times.end !== null ? new Date(times.end).toISOString() : "Unknown";
     const header = [
-      "HERMES LENS — FILTERED SESSION TRANSCRIPT",
+      selected ? "HERMES LENS — SELECTED SESSION MESSAGES" : "HERMES LENS — FILTERED SESSION TRANSCRIPT",
       `Session: ${session.title || session.display_name || session.id}`,
       `Session ID: ${session.id}`,
       `Source: ${session.source || session.platform || "Hermes"}`,
       `Session range: ${start} to ${end}`,
-      `Included: ${filterDescription()}`,
+      `${selected ? "Visible filter" : "Included"}: ${filterDescription()}`,
       ...(state.query.trim() ? [`Search: ${state.query.trim()}`] : []),
-      `Matching events: ${entries.length}`,
+      `${selected ? "Selected messages" : "Matching events"}: ${entries.length}`,
       "Times below use ISO 8601.",
       "",
       "---",
@@ -557,7 +577,10 @@
   async function copyCurrentView() {
     const view = currentTimelineView();
     if (!view?.entries.length) { showToast("There are no matching events to copy.", true); return; }
-    const text = plaintextForCurrentView(view);
+    const selectedEntries = view.entries.filter((entry) => state.selectedMessageKeys.has(entry.selectionKey));
+    const copyingSelection = selectedEntries.length > 0;
+    const entries = copyingSelection ? selectedEntries : view.entries;
+    const text = plaintextForCurrentView(view, entries, copyingSelection);
     try {
       if (navigator.clipboard?.writeText) {
         try { await navigator.clipboard.writeText(text); }
@@ -567,14 +590,36 @@
       }
       els.copyView.classList.add("is-copied");
       els.copyViewLabel.textContent = "Copied";
-      showToast(`${view.entries.length} filtered event${view.entries.length === 1 ? "" : "s"} copied as plaintext.`);
+      const item = copyingSelection ? "selected message" : "filtered event";
+      showToast(`${entries.length} ${item}${entries.length === 1 ? "" : "s"} copied as plaintext.`);
       window.setTimeout(() => {
         els.copyView.classList.remove("is-copied");
-        els.copyViewLabel.textContent = "Copy view";
+        updateSelectionControls();
       }, 1800);
     } catch (error) {
       showToast(`Could not copy: ${error.message}`, true);
     }
+  }
+
+  function updateSelectionControls() {
+    const count = state.selectedMessageKeys.size;
+    els.copyViewLabel.textContent = count ? `Copy selected (${count})` : "Copy view";
+    els.copyView.title = count
+      ? `Copy ${count} selected message${count === 1 ? "" : "s"} as plaintext`
+      : "Copy the current filtered transcript as plaintext";
+    els.clearSelection.hidden = count === 0;
+  }
+
+  function clearMessageSelection() {
+    state.selectedMessageKeys.clear();
+    els.timeline.querySelectorAll(".message.is-selected").forEach((article) => article.classList.remove("is-selected"));
+    els.timeline.querySelectorAll(".message-select[aria-pressed='true']").forEach((button) => {
+      button.classList.remove("is-active");
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", button.getAttribute("aria-label").replace(/^Deselect/, "Select"));
+      button.title = "Select message to copy";
+    });
+    updateSelectionControls();
   }
 
   function renderTimelineNavigator(days) {
@@ -639,11 +684,30 @@
     state.scrollFrame = window.requestAnimationFrame(updateDateNavigatorFromScroll);
   }
 
-  function renderMessage(message, index, outputs, query) {
+  function renderMessage(message, index, outputs, query, selectionKey) {
     const role = ["user", "assistant", "tool", "out_of_band"].includes(message.role) ? message.role : "tool";
-    const article = node("article", `message message-${role}`);
+    const selected = state.selectedMessageKeys.has(selectionKey);
+    const article = node("article", `message message-${role}${selected ? " is-selected" : ""}`);
     const avatarLabel = role === "user" ? "U" : role === "assistant" ? "H" : role === "out_of_band" ? "↯" : "↳";
-    article.append(node("div", "message-avatar", avatarLabel));
+    const rail = node("div", "message-rail");
+    const selectButton = node("button", `message-select${selected ? " is-active" : ""}`, "✓");
+    selectButton.type = "button";
+    selectButton.setAttribute("aria-label", `${selected ? "Deselect" : "Select"} ${role === "out_of_band" ? "out-of-band user" : role} message ${message.id ?? index + 1}`);
+    selectButton.setAttribute("aria-pressed", String(selected));
+    selectButton.title = selected ? "Deselect message" : "Select message to copy";
+    selectButton.addEventListener("click", () => {
+      const nowSelected = !state.selectedMessageKeys.has(selectionKey);
+      if (nowSelected) state.selectedMessageKeys.add(selectionKey);
+      else state.selectedMessageKeys.delete(selectionKey);
+      article.classList.toggle("is-selected", nowSelected);
+      selectButton.classList.toggle("is-active", nowSelected);
+      selectButton.setAttribute("aria-pressed", String(nowSelected));
+      selectButton.setAttribute("aria-label", `${nowSelected ? "Deselect" : "Select"} ${role === "out_of_band" ? "out-of-band user" : role} message ${message.id ?? index + 1}`);
+      selectButton.title = nowSelected ? "Deselect message" : "Select message to copy";
+      updateSelectionControls();
+    });
+    rail.append(node("div", "message-avatar", avatarLabel), selectButton);
+    article.append(rail);
     const card = node("div", `message-card${role === "tool" ? " standalone-tool" : ""}`);
     const head = node("div", "message-head");
     const roleLabel = role === "tool"
@@ -960,6 +1024,7 @@
   els.nextDay.addEventListener("click", () => jumpToDay(state.activeDayIndex + 1));
   els.latestDay.addEventListener("click", () => jumpToDay(state.timelineDays.length - 1));
   els.copyView.addEventListener("click", copyCurrentView);
+  els.clearSelection.addEventListener("click", clearMessageSelection);
   els.dateSelect.addEventListener("change", (event) => jumpToDay(Number(event.target.value)));
   els.dayScrubber.addEventListener("input", (event) => jumpToDay(Number(event.target.value), "auto"));
   els.sessionView.addEventListener("scroll", scheduleDateNavigatorUpdate, { passive: true });

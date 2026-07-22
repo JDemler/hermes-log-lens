@@ -229,6 +229,8 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .copy-view-button svg { width: 12px; height: 12px; }
 .copy-view-button:hover:not(:disabled) { border-color: var(--green-dark); background: var(--green-dark); }
 .copy-view-button.is-copied { border-color: #397d59; background: #397d59; }
+.clear-selection-button { height: 29px; padding: 0 8px; border: 0; background: transparent; color: var(--ink-faint); cursor: pointer; font-size: 10px; font-weight: 700; }
+.clear-selection-button:hover { color: var(--danger); }
 .day-nav-button:hover:not(:disabled), .latest-day-button:hover:not(:disabled) { border-color: #aebeb5; background: var(--green-wash); color: var(--green); }
 .day-nav-button:disabled, .latest-day-button:disabled, .copy-view-button:disabled { cursor: default; opacity: .38; }
 .date-jump { position: relative; min-width: 210px; max-width: 310px; flex: 0 1 310px; }
@@ -254,7 +256,12 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .turn-divider-oob { color: var(--oob); }
 .turn-divider-oob::after { background: #ecd8de; }
 .message { margin: 0 0 13px; display: grid; grid-template-columns: 33px minmax(0, 1fr); gap: 11px; position: relative; }
+.message-rail { display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .message-avatar { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 9px; font-family: var(--serif); font-size: 13px; font-weight: 700; border: 1px solid var(--line); background: var(--paper); }
+.message-select { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border: 1px solid #cfd5d1; border-radius: 6px; background: white; color: transparent; cursor: pointer; font-size: 11px; font-weight: 900; transition: border-color 120ms ease, background 120ms ease, color 120ms ease; }
+.message-select:hover { border-color: #7e9f90; color: #8aa596; }
+.message-select.is-active { border-color: var(--green); background: var(--green); color: white; }
+.message.is-selected .message-card { border-color: #78a590; box-shadow: 0 0 0 2px rgba(31,102,80,.13); }
 .message-user .message-avatar { background: var(--blue-wash); border-color: #cfdee6; color: var(--blue); }
 .message-assistant .message-avatar { background: var(--green-wash); border-color: #cbddd2; color: var(--green); }
 .message-tool .message-avatar { background: var(--tool-wash); border-color: #ddd7e9; color: var(--tool); font: 12px var(--mono); }
@@ -394,6 +401,7 @@ mark { background: #f7dc82; color: inherit; border-radius: 2px; padding: 0 1px; 
   .date-position { order: 2; }
   .latest-day-button { order: 2; }
   .copy-view-button { order: 2; }
+  .clear-selection-button { order: 2; }
   .timeline-shell { padding: 15px 17px 55px; }
   .message { grid-template-columns: 27px minmax(0, 1fr); gap: 8px; }
   .message-avatar { width: 27px; height: 27px; border-radius: 8px; }
